@@ -219,6 +219,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private float lastAbsTouchDownX, lastAbsTouchDownY;
 
     private boolean quitOnStop = false;
+    // Artemis Handheld, debug builds only: `adb shell am broadcast -a <package>.HH_QUIT_SESSION` ends the
+    // stream AND quits the app on the host (like the in-stream "quit" menu), for scripted test runs.
+    private android.content.BroadcastReceiver hhQuitReceiver;
     private boolean isHidingOverlays;
     private boolean floatingButtonShown;
     private boolean overlayToggleZoomButtonShown;
@@ -347,6 +350,22 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (BuildConfig.DEBUG) {
+            hhQuitReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, android.content.Intent intent) {
+                    LimeLog.info("HH_QUIT_SESSION: ending the stream and quitting the host app");
+                    quitOnStop = true;
+                    finish();
+                }
+            };
+            android.content.IntentFilter filter = new android.content.IntentFilter(getPackageName() + ".HH_QUIT_SESSION");
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(hhQuitReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(hhQuitReceiver, filter);
+            }
+        }
 
         instance = this;
         timerHandler = new Handler(Looper.getMainLooper());
@@ -1723,6 +1742,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (hhQuitReceiver != null) {
+            try {
+                unregisterReceiver(hhQuitReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            hhQuitReceiver = null;
+        }
         hideBottomScreen();
 
         instance = null;

@@ -17,6 +17,14 @@ cleanup() {
     for p in $(pgrep -x ffplay); do tr '\0' ' ' < /proc/$p/cmdline | grep -q artemis-testsrc && kill "$p"; done
     [ -n "$sid" ] && qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript artemis-testsrc >/dev/null 2>&1
     sleep 0.5
+    # Quit the session on the host too (not just the client): debug-build broadcast -> the stream's own quit path
+    if [ -n "$(adb shell pidof $P)" ]; then
+        adb shell am broadcast -a $P.HH_QUIT_SESSION -p $P >/dev/null
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+            journalctl --since "-15s" -g "terminal app end" -o cat 2>/dev/null | grep -q . && break
+            sleep 1
+        done
+    fi
     adb shell am force-stop $P
     for p in $(pgrep -x ffplay); do tr '\0' ' ' < /proc/$p/cmdline | grep -q artemis-testsrc && echo "WARNING: ffplay $p still running" >&2; done
 }
