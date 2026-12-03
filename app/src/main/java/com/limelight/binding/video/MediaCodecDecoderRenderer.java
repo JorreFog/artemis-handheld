@@ -142,6 +142,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private PerfOverlayListener perfListener;
     // Artemis Handheld: frame pacing measurements (overlay + logcat)
     private volatile PacingTelemetry pacingTelemetry;
+    // Artemis Handheld: compact stats for the second screen (null when it doesn't show stats)
+    public interface StatsSink { void onStats(String text); }
+    private volatile StatsSink bottomStats;
+    public void setBottomStatsSink(StatsSink sink) { bottomStats = sink; }
     // Artemis Handheld: Balanced frame pacing (null in the other modes)
     private volatile SlotPacer slotPacer;
     private static final long DEFAULT_SLOT_MARGIN_NS = 12_500_000L;
@@ -1848,7 +1852,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Flip stats windows roughly every second
         if (SystemClock.uptimeMillis() >= activeWindowVideoStats.measurementStartTimestamp + 1000) {
-            if (prefs.enablePerfOverlay || prefs.enablePerfLogging) {
+            StatsSink statsSink = bottomStats;
+            if (prefs.enablePerfOverlay || prefs.enablePerfLogging || statsSink != null) {
                 VideoStats lastTwo = new VideoStats();
                 lastTwo.add(lastWindowVideoStats);
                 lastTwo.add(activeWindowVideoStats);
@@ -1956,11 +1961,21 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 if (pacingTelemetry != null) {
                     String pacing = pacingTelemetry.summaryAndReset();
                     SlotPacer pacer = slotPacer;
-                    LimeLog.info("HHPACING mode=" + prefs.framePacing + " " + pacing.replace('\n', ' ')
-                            + (pacer != null ? " | " + pacer.statsAndReset() : ""));
+                    String pacerStats = pacer != null ? pacer.statsAndReset() : null;
+                    if (prefs.enablePerfOverlay || prefs.enablePerfLogging) {
+                        LimeLog.info("HHPACING mode=" + prefs.framePacing + " " + pacing.replace('\n', ' ')
+                                + (pacerStats != null ? " | " + pacerStats : ""));
+                    }
                     if (!prefs.enablePerfOverlayLite) {
                         sb.append('\n').append(pacing);
                     }
+                }
+                if (statsSink != null) {
+                    String codec = (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0 ? "AV1"
+                            : (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0 ? "HEVC" : "H.264";
+                    statsSink.onStats(context.getString(R.string.hh_bottom_stats_fmt, fps.totalFps,
+                            initialWidth + "x" + initialHeight, codec, (int) (rttInfo >> 32), decodeTimeMs,
+                            lastTwo.totalFrames > 0 ? (float) lastTwo.framesLost / lastTwo.totalFrames * 100 : 0f));
                 }
                 String fullLog = sb.toString();
                 if(prefs.enablePerfOverlay) {

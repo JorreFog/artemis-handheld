@@ -231,6 +231,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private TextView performanceOverlayBig;
 
     private MediaCodecDecoderRenderer decoderRenderer;
+    // Artemis Handheld: the other screen of a two-screen handheld (AYN Thor)
+    private com.limelight.ui.BottomScreen bottomScreen;
     private boolean reportedCrash;
 
     private WifiManager.WifiLock highPerfWifiLock;
@@ -1701,6 +1703,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        hideBottomScreen();
 
         instance = null;
         timerHandler.removeCallbacksAndMessages(null);
@@ -1760,6 +1763,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onStop() {
         super.onStop();
+        hideBottomScreen();
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -3673,6 +3677,52 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         });
     }
 
+    private void showBottomScreen() {
+        if (bottomScreen != null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+            return;
+        }
+        bottomScreen = com.limelight.ui.BottomScreen.show(this, getWindowManager().getDefaultDisplay(),
+                prefConfig.bottomScreenMode, new com.limelight.ui.TouchpadGestures.Mouse() {
+                    @Override
+                    public void move(int dx, int dy) {
+                        NvConnection c = conn;
+                        if (c != null) c.sendMouseMove((short) dx, (short) dy);
+                    }
+
+                    @Override
+                    public void button(boolean down, boolean right) {
+                        NvConnection c = conn;
+                        if (c == null) return;
+                        byte b = right ? MouseButtonPacket.BUTTON_RIGHT : MouseButtonPacket.BUTTON_LEFT;
+                        if (down) c.sendMouseButtonDown(b); else c.sendMouseButtonUp(b);
+                    }
+
+                    @Override
+                    public void scroll(int amount) {
+                        NvConnection c = conn;
+                        if (c != null) c.sendMouseHighResScroll((short) amount);
+                    }
+                });
+        if (bottomScreen != null && decoderRenderer != null
+                && !com.limelight.ui.BottomScreen.MODE_TOUCHPAD.equals(prefConfig.bottomScreenMode)) {
+            final com.limelight.ui.BottomScreen screen = bottomScreen;
+            decoderRenderer.setBottomStatsSink(screen::setStats);
+        }
+    }
+
+    private void hideBottomScreen() {
+        if (decoderRenderer != null) {
+            decoderRenderer.setBottomStatsSink(null);
+        }
+        if (bottomScreen != null) {
+            try {
+                bottomScreen.dismiss();
+            } catch (RuntimeException ignored) {
+            }
+            bottomScreen = null;
+        }
+    }
+
     @Override
     public void connectionStarted() {
         runOnUiThread(new Runnable() {
@@ -3686,6 +3736,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+                showBottomScreen();
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

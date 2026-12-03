@@ -58,6 +58,15 @@
             android:summary="@string/summary_frame_pacing"
             android:title="@string/title_frame_pacing"
             app:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:defaultValue="both"
+            android:entries="@array/hh_bottom_names"
+            android:entryValues="@array/hh_bottom_values"
+            android:key="list_hh_bottom_screen"
+            android:summary="@string/hh_bottom_summary"
+            android:title="@string/hh_bottom_title"
+            app:iconSpaceReserved="false" />
     <CheckBoxPreference
         android:defaultValue="false"
         android:key="pref_low_latency_frame_balance"

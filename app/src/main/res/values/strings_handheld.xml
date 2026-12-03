@@ -23,4 +23,27 @@
     <string name="hh_hint_play">Play</string>
     <string name="hh_hint_options">Options</string>
     <string name="hh_hint_back">Back</string>
+
+    <!-- Bottom screen of two-screen handhelds (AYN Thor) while streaming -->
+    <string name="hh_bottom_title">Second screen while streaming</string>
+    <string name="hh_bottom_summary">On two-screen handhelds such as the AYN Thor: what the other screen shows during a stream. The controller always stays with the stream.</string>
+    <string name="hh_bottom_off">Off (screen stays black)</string>
+    <string name="hh_bottom_stats">Stream stats</string>
+    <string name="hh_bottom_touchpad">Touchpad</string>
+    <string name="hh_bottom_both">Touchpad with stream stats</string>
+    <string name="hh_bottom_touchpad_hint">Touchpad\nTap to click, two fingers to right-click or scroll</string>
+    <string name="hh_bottom_waiting">Waiting for the stream…</string>
+    <string name="hh_bottom_stats_fmt">%1$.0f fps   %2$s %3$s\nNetwork %4$d ms   Decode %5$.1f ms\nFrames lost %6$.1f %%</string>
+    <string-array name="hh_bottom_names">
+        <item>@string/hh_bottom_both</item>
+        <item>@string/hh_bottom_touchpad</item>
+        <item>@string/hh_bottom_stats</item>
+        <item>@string/hh_bottom_off</item>
+    </string-array>
+    <string-array name="hh_bottom_values" translatable="false">
+        <item>both</item>
+        <item>touchpad</item>
+        <item>stats</item>
+        <item>off</item>
+    </string-array>
 </resources>
