@@ -608,7 +608,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         videoDecoder.configure(format, renderTarget, null, 0);
 
-        try { applySurfaceFrameRate(renderTarget, targetFps); } catch (Throwable ignored) {}
+        // Handheld fork: no Surface.setFrameRate() here. Game.java already asks for the refresh rate it
+        // picked (FIXED_SOURCE, CHANGE_FRAME_RATE_ALWAYS); a second COMPATIBILITY_DEFAULT request on the
+        // same surface overrode it and could drop a 120 Hz panel to 60 Hz for a 60 fps stream.
 
         try {
             MediaCodecInfo __info = (android.os.Build.VERSION.SDK_INT >= 21) ? videoDecoder.getCodecInfo() : null;
@@ -1207,10 +1209,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 double ewmaJitterNs            = periodNs * 0.1;
 
                 BufferInfo info = new BufferInfo();
-                long lastOutputNs = System.nanoTime();
                 while (!stopping) {
                     /* LATEST_ONLY_LOW_LATENCY */
-                    if (!preferLowerDelays) {
+                    // Handheld fork: only in the "Lowest latency" pacing mode. Upstream ran this for every
+                    // mode, which bypassed the Choreographer pacing of Balanced/Smoothness entirely.
+                    if (!preferLowerDelays && prefs.framePacing == PreferenceConfiguration.FRAME_PACING_MIN_LATENCY) {
                         try {
                             android.media.MediaCodec.BufferInfo __tmpInfo = new android.media.MediaCodec.BufferInfo();
                             int __idx = videoDecoder.dequeueOutputBuffer(__tmpInfo, 0);
@@ -1475,23 +1478,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                         doCodecRecoveryIfRequired(CR_FLAG_RENDER_THREAD);
                     }
                 }
-
-                /* WATCHDOG_C2_SLEEP */
-                try {
-                    final long __nowNs = System.nanoTime();
-                    if (__nowNs - lastOutputNs > 1_200_000_000L) { // ~1.2s without output → likely C2 sleep
-                        LimeLog.warning("Decoder watchdog: no output >1.2s, flushing codec to recover...");
-                        try {
-                            videoDecoder.flush();
-                        } catch (Throwable ignored) {}
-                        try {
-                            android.os.Bundle __poke = new android.os.Bundle();
-                            __poke.putInt("priority", 0);
-                            videoDecoder.setParameters(__poke);
-                        } catch (Throwable ignored) {}
-                        lastOutputNs = __nowNs;
-                    }
-                } catch (Throwable ignored) {}
+                // Handheld fork: removed upstream's "WATCHDOG_C2_SLEEP" block. It sat after this loop
+                // and lastOutputNs was never updated, so it could never run.
             }
         };
         rendererThread.setName("Video - Renderer (MediaCodec)");

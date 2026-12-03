@@ -693,14 +693,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 // Intermediate: more responsive than Balanced but not 0 µs
                 decoderRenderer.setPreferLowerDelays(true);
                 decoderRenderer.setPreferLowerDelaysTimeoutUs(500);  // 0.5 ms
-                prefConfig.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
-                LimeLog.info("PreferLowerDelays: preferLowerDelays=true, timeout=500us, pacing=BALANCED");
+                // Handheld fork: keep the user's frame pacing choice (upstream forced BALANCED here,
+                // which made the Frame pacing setting do nothing).
+                LimeLog.info("PreferLowerDelays: preferLowerDelays=true, timeout=500us, pacing=" + prefConfig.framePacing);
             } else {
                 // Balanced default
                 decoderRenderer.setPreferLowerDelays(false);
                 decoderRenderer.setPreferLowerDelaysTimeoutUs(2000); // 2 ms
-                prefConfig.framePacing = PreferenceConfiguration.FRAME_PACING_BALANCED;
-                LimeLog.info("Balanced: preferLowerDelays=false, timeout=2000us, pacing=BALANCED");
+                LimeLog.info("Default delays: preferLowerDelays=false, timeout=2000us, pacing=" + prefConfig.framePacing);
             }
         } catch (Throwable ignored) {}
 
@@ -794,7 +794,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO) // NvConnection will perform LAN and VPN detection
                 .setSupportedVideoFormats(supportedVideoFormats)
                 .setAttachedGamepadMask(gamepadMask)
-                .setClientRefreshRateX100((int)(displayRefreshRate * 100))
+                .setClientRefreshRateX100(HandheldTuning.clientRefreshRateX100(displayRefreshRate, (int) chosenFrameRate))
                 .setAudioConfiguration(prefConfig.audioConfiguration)
                 .setColorSpace(decoderRenderer.getPreferredColorSpace())
                 .setColorRange(decoderRenderer.getPreferredColorRange())

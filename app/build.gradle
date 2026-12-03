@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 
 android {
-    ndkVersion "27.0.12077973"
+    ndkVersion "28.2.13676358"
 
     compileSdk = 36
 
@@ -11,7 +11,7 @@ android {
         minSdk 21
         targetSdk 34
 
-        versionName "20.2.6"
+        versionName "20.2.6-handheld.1"
         versionCode = 57
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
@@ -95,10 +95,10 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ".noirdebug"
-            resValue "string", "app_label", "Diana"
-            resValue "string", "app_label_root", "Diana (Root)"
-            resValue "string", "app_label_game", "Diana (Game)"
+            applicationIdSuffix ".handhelddebug"
+            resValue "string", "app_label", "Handheld Debug"
+            resValue "string", "app_label_root", "Handheld Debug (Root)"
+            resValue "string", "app_label_game", "Handheld Debug (Game)"
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
@@ -134,10 +134,10 @@ android {
             // is to please change the applicationId before you publish.
             //
             // TL;DR: Leave the following line alone!
-            applicationIdSuffix ".noir"
-            resValue "string", "app_label", "Artemis"
-            resValue "string", "app_label_root", "Artemis (Root)"
-            resValue "string", "app_label_game", "Artemis (Game)"
+            applicationIdSuffix ".handheld"
+            resValue "string", "app_label", "Artemis Handheld"
+            resValue "string", "app_label_root", "Artemis Handheld (Root)"
+            resValue "string", "app_label_game", "Artemis Handheld (Game)"
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
