@@ -189,6 +189,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private VideoStats activeWindowVideoStats;
     private VideoStats lastWindowVideoStats;
     private VideoStats globalVideoStats;
+    // Artemis Handheld: 10-bit SDR stream
+    private boolean tenBitSdr;
 
     private long lastTimestampUs;
     private int lastFrameNumber;
@@ -549,6 +551,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return this.videoFormat;
     }
 
+    // Artemis Handheld: a Main10 stream that carries SDR (Vibepollo "10-bit SDR"). Call before setup.
+    public void setTenBitSdr(boolean tenBitSdr) {
+        this.tenBitSdr = tenBitSdr;
+    }
+
     private MediaFormat createBaseMediaFormat(String mimeType) {
         MediaFormat videoFormat = MediaFormat.createVideoFormat(mimeType, initialWidth, initialHeight);
 
@@ -571,7 +578,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
             // If the stream is HDR-capable, the decoder will detect transitions in color standards
             // rather than us hardcoding them into the MediaFormat.
-            if ((getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0) {
+            // Artemis Handheld: a 10-bit SDR stream is SDR too, so give the decoder the same SDR
+            // defaults (BT.709 / SDR transfer) until the host signals real HDR metadata. Values
+            // in the bitstream VUI still take precedence in the decoder.
+            if ((getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0
+                    || (tenBitSdr && currentHdrMetadata == null)) {
                 // Set color format keys when not in HDR mode, since we know they won't change
                 videoFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
                 switch (getPreferredColorSpace()) {

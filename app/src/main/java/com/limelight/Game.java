@@ -285,6 +285,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private boolean clipboardSyncRunning = false;
 
     private NvHTTP httpConn;
+    // Artemis Handheld: 10-bit SDR request (docs/research/quality-codecs.md)
+    private boolean hhTenBitSdr;
 
     public interface GameMenuCallbacks {
         void showMenu(GameInputDevice devic);
@@ -630,6 +632,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             }
         }
 
+        // Artemis Handheld: 10-bit SDR. Advertise Main10 (which also sends hdrMode=1 at launch)
+        // without the display HDR check. Vibepollo only encodes Main10 when the client asks for
+        // HDR, and its per-client "10-bit SDR" option then keeps the SDR colour space
+        // (src/rtsp.h effective_10bit_sdr_requested). Real HDR wins when it is on and possible.
+        hhTenBitSdr = prefConfig.tenBitSdr && !willStreamHdr;
+
         // Check if the user has enabled performance stats overlay
         if (prefConfig.enablePerfOverlay) {
             performanceOverlayView.setVisibility(View.VISIBLE);
@@ -665,7 +673,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 },
                 tombstonePrefs.getInt("CrashCount", 0),
                 connMgr.isActiveNetworkMetered(),
-                willStreamHdr,
+                willStreamHdr || hhTenBitSdr,
                 shouldInvertDecoderResolution,
                 glPrefs.glRenderer,
                 this);
@@ -709,6 +717,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             willStreamHdr = false;
             Toast.makeText(this, "Decoder does not support HDR10 profile", Toast.LENGTH_LONG).show();
         }
+        if (hhTenBitSdr && !decoderRenderer.isHevcMain10Hdr10Supported() && !decoderRenderer.isAv1Main10Supported()) {
+            hhTenBitSdr = false;
+            LimeLog.warning("HH10BIT: no Main10 decoder, streaming 8-bit");
+            Toast.makeText(this, getString(R.string.hh_10bit_no_decoder), Toast.LENGTH_LONG).show();
+        }
+        decoderRenderer.setTenBitSdr(hhTenBitSdr);
+        if (hhTenBitSdr) {
+            LimeLog.info("HH10BIT: advertising Main10 for an SDR stream (host must have 10-bit SDR on for this device)");
+        }
         // Display a message to the user if HEVC was forced on but we still didn't find a decoder
         if (prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC && !decoderRenderer.isHevcSupported()) {
             Toast.makeText(this, "No HEVC decoder found", Toast.LENGTH_LONG).show();
@@ -723,13 +740,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         int supportedVideoFormats = MoonBridge.VIDEO_FORMAT_H264;
         if (decoderRenderer.isHevcSupported()) {
             supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_H265;
-            if (willStreamHdr && decoderRenderer.isHevcMain10Hdr10Supported()) {
+            if ((willStreamHdr || hhTenBitSdr) && decoderRenderer.isHevcMain10Hdr10Supported()) {
                 supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_H265_MAIN10;
             }
         }
         if (decoderRenderer.isAv1Supported()) {
             supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_AV1_MAIN8;
-            if (willStreamHdr && decoderRenderer.isAv1Main10Supported()) {
+            if ((willStreamHdr || hhTenBitSdr) && decoderRenderer.isAv1Main10Supported()) {
                 supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_AV1_MAIN10;
             }
         }
@@ -1810,7 +1827,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             }
 
             if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0) {
-                selectedVideoFormat += " HDR";
+                selectedVideoFormat += hhTenBitSdr ? " 10-bit" : " HDR";
             }
 
             selectedVideoFormat += "]";
@@ -3777,6 +3794,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     public void setHdrMode(boolean enabled, byte[] hdrMetadata) {
         LimeLog.info("Display HDR mode: " + (enabled ? "enabled" : "disabled"));
+        if (enabled && hhTenBitSdr) {
+            // The host made a real HDR (PQ) stream out of the 10-bit request: its 10-bit SDR
+            // option is off for this device. Android will tone-map it; say so once.
+            LimeLog.warning("HH10BIT: host sent HDR metadata, so its 10-bit SDR option is off for this device");
+            runOnUiThread(() -> Toast.makeText(Game.this, getString(R.string.hh_10bit_host_hdr), Toast.LENGTH_LONG).show());
+            hhTenBitSdr = false;
+        }
         decoderRenderer.setHdrMode(enabled, hdrMetadata);
     }
 

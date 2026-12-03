@@ -23,4 +23,10 @@
     <string name="hh_hint_play">Play</string>
     <string name="hh_hint_options">Options</string>
     <string name="hh_hint_back">Back</string>
+
+    <!-- Stream features -->
+    <string name="hh_title_10bit_sdr">10-bit colour (SDR)</string>
+    <string name="hh_summary_10bit_sdr">Smoother skies and dark gradients at the same bitrate. On the PC, turn on \"10-bit SDR instead of HDR\" for this device in Vibepollo\'s Client Management, or it may send HDR.</string>
+    <string name="hh_10bit_no_decoder">10-bit colour: this device has no 10-bit decoder. Streaming 8-bit.</string>
+    <string name="hh_10bit_host_hdr">The PC sent HDR. Turn on \"10-bit SDR instead of HDR\" for this device in Vibepollo\'s Client Management.</string>
 </resources>
