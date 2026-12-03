@@ -219,6 +219,18 @@
             android:summary="@string/summary_enable_hdr"
             android:title="@string/title_enable_hdr"
             app:iconSpaceReserved="false" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="checkbox_hh_10bit_sdr"
+            android:summary="@string/hh_summary_10bit_sdr"
+            android:title="@string/hh_title_10bit_sdr"
+            app:iconSpaceReserved="false" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="checkbox_hh_auto_bitrate"
+            android:summary="@string/hh_summary_auto_bitrate"
+            android:title="@string/hh_title_auto_bitrate"
+            app:iconSpaceReserved="false" />
 
         <CheckBoxPreference
             android:defaultValue="false"

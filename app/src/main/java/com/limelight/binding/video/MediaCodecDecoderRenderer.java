@@ -193,6 +193,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private VideoStats activeWindowVideoStats;
     private VideoStats lastWindowVideoStats;
     private VideoStats globalVideoStats;
+    // Artemis Handheld: cumulative {frames, lost frames, loss events} for the client ABR,
+    // published once per stats window; ABR line for the perf overlay; 10-bit SDR stream
+    private volatile long[] handheldAbrCounters;
+    private volatile com.limelight.abr.AbrSession abrSession;
+    private boolean tenBitSdr;
 
     private long lastTimestampUs;
     private int lastFrameNumber;
@@ -553,6 +558,20 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return this.videoFormat;
     }
 
+    // Artemis Handheld: client ABR inputs and overlay line
+    public long[] getHandheldAbrCounters() {
+        return handheldAbrCounters;
+    }
+
+    public void setAbrSession(com.limelight.abr.AbrSession session) {
+        this.abrSession = session;
+    }
+
+    // Artemis Handheld: a Main10 stream that carries SDR (Vibepollo "10-bit SDR"). Call before setup.
+    public void setTenBitSdr(boolean tenBitSdr) {
+        this.tenBitSdr = tenBitSdr;
+    }
+
     private MediaFormat createBaseMediaFormat(String mimeType) {
         MediaFormat videoFormat = MediaFormat.createVideoFormat(mimeType, initialWidth, initialHeight);
 
@@ -575,7 +594,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
             // If the stream is HDR-capable, the decoder will detect transitions in color standards
             // rather than us hardcoding them into the MediaFormat.
-            if ((getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0) {
+            // Artemis Handheld: a 10-bit SDR stream is SDR too, so give the decoder the same SDR
+            // defaults (BT.709 / SDR transfer) until the host signals real HDR metadata. Values
+            // in the bitstream VUI still take precedence in the decoder.
+            if ((getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0
+                    || (tenBitSdr && currentHdrMetadata == null)) {
                 // Set color format keys when not in HDR mode, since we know they won't change
                 videoFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
                 switch (getPreferredColorSpace()) {
@@ -1977,6 +2000,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                             initialWidth + "x" + initialHeight, codec, (int) (rttInfo >> 32), decodeTimeMs,
                             lastTwo.totalFrames > 0 ? (float) lastTwo.framesLost / lastTwo.totalFrames * 100 : 0f));
                 }
+                com.limelight.abr.AbrSession abr = abrSession;
+                String abrLine = abr != null ? abr.getOverlayLine() : null;
+                if (abrLine != null) {
+                    sb.append(prefs.enablePerfOverlayLite ? '\t' : '\n').append(abrLine);
+                }
                 String fullLog = sb.toString();
                 if(prefs.enablePerfOverlay) {
                     perfListener.onPerfUpdate(fullLog);
@@ -1989,6 +2017,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 }
             }
             globalVideoStats.add(activeWindowVideoStats);
+            handheldAbrCounters = new long[] {globalVideoStats.totalFrames,
+                    globalVideoStats.framesLost, globalVideoStats.frameLossEvents};
             lastWindowVideoStats.copy(activeWindowVideoStats);
             activeWindowVideoStats.clear();
             activeWindowVideoStats.measurementStartTimestamp = SystemClock.uptimeMillis();
