@@ -89,4 +89,32 @@ public class SlotPacerTest {
         }
         assertTrue(p.statsAndReset().contains("shrinks 1"));
     }
+
+    @Test public void neverDropModeNeverReturnsMinusOne() {
+        SlotPacer p = new SlotPacer(120f, 120, 0, true);
+        p.onVsync(BASE - P);
+        p.onVsync(BASE);
+        long now = BASE + 100_000;
+        long last = -1;
+        for (int i = 0; i < 10; i++) {
+            long ts = p.nextRenderTimeNs(now);
+            assertTrue(ts >= 0);
+            assertTrue("never more than 4 refreshes ahead", slot(ts) <= BASE + 4 * P + P);
+            last = ts;
+        }
+        assertTrue(p.statsAndReset().contains("squeezes"));
+    }
+
+    @Test public void neverDropAbsorbsLateBurst() {
+        SlotPacer p = new SlotPacer(120f, 120, 2_000_000, true);
+        p.onVsync(BASE - P);
+        p.onVsync(BASE);
+        long prev = slot(p.nextRenderTimeNs(BASE + 1_000_000));
+        // Network hiccup: 3 frames arrive together; each still gets its own consecutive slot
+        for (int i = 0; i < 3; i++) {
+            long s2 = slot(p.nextRenderTimeNs(BASE + 2 * P + 1_000_000));
+            if (i > 0) assertEquals(P, s2 - prev);
+            prev = s2;
+        }
+    }
 }

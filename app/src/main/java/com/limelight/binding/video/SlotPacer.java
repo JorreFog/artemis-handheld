@@ -21,9 +21,12 @@ public final class SlotPacer {
     // Give a refresh of lead back when at most this share of a window's frames had less than a refresh of slack
     private static final double SHRINK_MAX_TIGHT_SHARE = 0.01;
     private static final int MAX_LEAD_STRIDES = 2;
+    // Never-drop modes (Smoothness, Cap FPS) let frames line up deeper before squeezing two into a slot
+    private static final int MAX_LEAD_STRIDES_NEVER_DROP = 4;
 
     private final int stride;
     private final long marginNs;
+    private final boolean neverDrop;
 
     private long periodNs;
     private long lastVsyncNs = -1;
@@ -37,6 +40,7 @@ public final class SlotPacer {
     private int reanchors;
     private int shrinks;
     private int drops;
+    private int squeezes;
     // Feedback: actual present minus the targeted slot, per frame (from OnFrameRenderedListener)
     private final android.util.LongSparseArray<Long> targetByPtsUs = new android.util.LongSparseArray<>();
     private long feedbackCount;
@@ -49,6 +53,15 @@ public final class SlotPacer {
      * @param marginNs  how long before a slot's vsync a frame must be released to make that slot
      */
     public SlotPacer(float refreshHz, int streamFps, long marginNs) {
+        this(refreshHz, streamFps, marginNs, false);
+    }
+
+    /**
+     * @param neverDrop never return -1: when frames bunch up past the deeper lead cap, the frame is
+     *                  aimed at the same slot as the one before (the display then shows the newer one)
+     */
+    public SlotPacer(float refreshHz, int streamFps, long marginNs, boolean neverDrop) {
+        this.neverDrop = neverDrop;
         float hz = refreshHz > 0 ? refreshHz : 60f;
         this.periodNs = (long) (1e9 / hz);
         this.stride = Math.max(1, Math.round(hz / Math.max(1, streamFps)));
@@ -96,7 +109,15 @@ public final class SlotPacer {
             target = earliest;
         } else {
             long cadence = lastTargetNs + stride * periodNs;
-            if (cadence - earliest > MAX_LEAD_STRIDES * stride * periodNs) {
+            if (neverDrop) {
+                long cap = earliest + MAX_LEAD_STRIDES_NEVER_DROP * stride * periodNs;
+                if (cadence > cap) {
+                    // Too deep: don't let latency grow without bound
+                    squeezes++;
+                    lastTargetNs = cap;
+                    return cap - periodNs / 2;
+                }
+            } else if (cadence - earliest > MAX_LEAD_STRIDES * stride * periodNs) {
                 // Frames are bunching up far ahead of the screen: drop this one rather than queue it
                 drops++;
                 return -1;
@@ -158,7 +179,7 @@ public final class SlotPacer {
 
     public synchronized String statsAndReset() {
         String s = "slot pacing: stride " + stride + ", margin " + (marginNs / 1000) + " us, reanchors "
-                + reanchors + ", shrinks " + shrinks + ", drops " + drops
+                + reanchors + ", shrinks " + shrinks + (neverDrop ? ", squeezes " + squeezes : ", drops " + drops)
                 + (feedbackCount > 0 ? String.format(java.util.Locale.US, ", present-target avg %.1f ms max %.1f ms",
                         feedbackSumNs / 1e6 / feedbackCount, feedbackMaxNs / 1e6) : "");
         feedbackCount = 0;
@@ -167,6 +188,7 @@ public final class SlotPacer {
         reanchors = 0;
         shrinks = 0;
         drops = 0;
+        squeezes = 0;
         return s;
     }
 

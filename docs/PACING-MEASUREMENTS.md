@@ -24,10 +24,22 @@ per-frame debug log (`debug.hh.framelog=1`) for decode-to-screen latency.
 | Balanced, upstream queue | 60 | 99.8 % | 39.4 / 46.7 ms |
 | **Balanced, slot pacing** | 60 | **99.6 %** | **31.0 / 37.4 ms** |
 | Smoothness (upstream) | 120 | 88.2 % (app-side) | — |
+| **Smoothness, slot pacing (never drop)** | 120 | **99.9 %** | 29.0 / 45.4 ms |
+| **Smoothness, slot pacing (never drop)** | 60 | **99.6 %** | 27.1 / 33.7 ms |
+| **Cap FPS, slot pacing (stream 119 fps)** | 120 | **99.4 %** (1 empty refresh in 120 is inherent) | 19.2 / 33.4 ms |
 
 Slot pacing margin: SurfaceFlinger needs about 1.4 refreshes between a buffer and its present on
 this device. Margins of 0–8 ms aimed at slots that were already gone (no better than lowest latency);
 10 ms dropped frames; 12.5 ms and 14 ms gave 99.9–100 % even spacing. Default: 12.5 ms.
+
+Smoothness and Cap FPS: upstream dropped every frame older than ~1.05–1.2 refreshes counted from
+arrival. With ~7 ms decode on a 8.3 ms refresh that hit good frames (the 10 % skipped refreshes above).
+They now use the slot pacer without drops: frames may line up to 4 refreshes ahead, and only beyond
+that does a frame share a slot (logged as "squeezes"; 0 in these runs).
+
+Host refresh hint: Vibepollo logs `client_display_refresh_millihz=0` at launch by design; it adopts the
+client's exact rate later only when it differs from the launch mode. The Odin panel runs at 120.00 Hz,
+the same as the virtual display, so nothing changes. Not a bug.
 
 ## Reproduce
 

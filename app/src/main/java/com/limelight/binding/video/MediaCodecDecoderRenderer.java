@@ -838,10 +838,17 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             if (d != null && d.getRefreshRate() > 0) panelHz = d.getRefreshRate();
         } catch (Throwable ignored) {}
         this.pacingTelemetry = new PacingTelemetry(panelHz, this.targetFps);
-        if (prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED && SlotPacer.enabledFromSystemProperty()) {
+        boolean neverDropMode = prefs.framePacing == PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS
+                || prefs.framePacing == PreferenceConfiguration.FRAME_PACING_CAP_FPS;
+        if ((prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED || neverDropMode)
+                && SlotPacer.enabledFromSystemProperty()) {
+            // Balanced: drop when frames bunch up. Smoothness / Cap FPS: never drop (upstream's code for
+            // them dropped every frame older than ~1.1 refreshes counted from arrival, i.e. most frames
+            // whose decode took most of a refresh).
             long marginNs = SlotPacer.marginFromSystemProperty(DEFAULT_SLOT_MARGIN_NS);
-            this.slotPacer = new SlotPacer(panelHz, this.targetFps, marginNs);
-            LimeLog.info("Balanced pacing: slot pacer, margin " + (marginNs / 1000) + " us");
+            this.slotPacer = new SlotPacer(panelHz, this.targetFps, marginNs, neverDropMode);
+            LimeLog.info("Frame pacing " + prefs.framePacing + ": slot pacer, margin " + (marginNs / 1000)
+                    + " us, never drop " + neverDropMode);
         } else {
             this.slotPacer = null;
         }
@@ -1188,7 +1195,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     }
 
     private void startChoreographerThread() {
-        if (prefs.framePacing != PreferenceConfiguration.FRAME_PACING_BALANCED) {
+        if (prefs.framePacing != PreferenceConfiguration.FRAME_PACING_BALANCED && slotPacer == null) {
             // Not using Choreographer in this pacing mode
             return;
         }
@@ -1337,7 +1344,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                             lastDecoderPtsUs = presentationTimeUs;
 
                             // Render the latest frame now if frame pacing isn't in balanced mode
-                            if (prefs.framePacing != PreferenceConfiguration.FRAME_PACING_BALANCED) {
+                            // Artemis Handheld: modes with a slot pacer (Balanced, Smoothness, Cap FPS) go to the
+                            // slot release below instead of this drain-and-age-drop path.
+                            if (prefs.framePacing != PreferenceConfiguration.FRAME_PACING_BALANCED && slotPacer == null) {
                                 // Get the last output buffer in the queue
                                 while ((outIndex = videoDecoder.dequeueOutputBuffer(info, getOutputDequeueTimeoutUs())) >= 0) {
                                     videoDecoder.releaseOutputBuffer(lastIndex, false);
@@ -1484,7 +1493,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 activeWindowVideoStats.totalFramesRendered++;
                             }
                             else if (slotPacer != null && slotPacer.hasVsync()) {
-                                // Artemis Handheld: Balanced = slot pacing. Release now, aimed at the next
+                                // Artemis Handheld: Balanced / Smoothness / Cap FPS = slot pacing. Release now, aimed at the next
                                 // free refresh slot (see SlotPacer); no standing queue.
                                 long doneNs = System.nanoTime();
                                 long renderTs = slotPacer.nextRenderTimeNs(doneNs);
