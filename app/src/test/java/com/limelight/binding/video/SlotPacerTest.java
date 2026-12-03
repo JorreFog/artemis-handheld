@@ -1,0 +1,92 @@
+package com.limelight.binding.video;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class SlotPacerTest {
+    private static final long P = 8_333_333L; // 120 Hz
+    private static final long BASE = 1_000_000_000L;
+
+    /** Slot (vsync time) a render timestamp aims at. */
+    private static long slot(long renderTs) { return renderTs + P / 2; }
+
+    private static SlotPacer pacer(int fps, long marginNs) {
+        SlotPacer p = new SlotPacer(120f, fps, marginNs);
+        p.onVsync(BASE - P);
+        p.onVsync(BASE);
+        return p;
+    }
+
+    @Test public void immediateBeforeFirstVsync() {
+        SlotPacer p = new SlotPacer(120f, 120, 0);
+        assertEquals(42L, p.nextRenderTimeNs(42L));
+    }
+
+    @Test public void evenArrivalsOneFramePerSlot() {
+        SlotPacer p = pacer(120, 2_000_000);
+        long prev = -1;
+        for (int i = 0; i < 50; i++) {
+            long now = BASE + i * P + 3_000_000; // decoded 3 ms after each vsync
+            long s = slot(p.nextRenderTimeNs(now));
+            assertTrue("slot must be after release + margin", s >= now + 2_000_000);
+            if (prev >= 0) assertEquals(P, s - prev);
+            prev = s;
+        }
+    }
+
+    @Test public void bunchedPairGoesToConsecutiveSlots() {
+        SlotPacer p = pacer(120, 2_000_000);
+        long a = slot(p.nextRenderTimeNs(BASE + 1_000_000));
+        long b = slot(p.nextRenderTimeNs(BASE + 1_200_000)); // second frame right behind the first
+        assertEquals(P, b - a);
+    }
+
+    @Test public void sixtyOn120KeepsStrideTwo() {
+        SlotPacer p = pacer(60, 2_000_000);
+        long prev = -1;
+        for (int i = 0; i < 40; i++) {
+            long jitter = (i % 3 == 0) ? 1_500_000 : 0;
+            long now = BASE + i * 2 * P + 2_000_000 + jitter;
+            long s = slot(p.nextRenderTimeNs(now));
+            if (prev >= 0) assertEquals("60 fps on 120 Hz must stay on every 2nd refresh", 2 * P, s - prev);
+            prev = s;
+        }
+    }
+
+    @Test public void lateFrameReanchors() {
+        SlotPacer p = pacer(120, 2_000_000);
+        long a = slot(p.nextRenderTimeNs(BASE + 1_000_000));
+        long late = BASE + 3 * P + 1_000_000; // two frames' worth late
+        long b = slot(p.nextRenderTimeNs(late));
+        assertTrue(b >= late + 2_000_000);
+        assertTrue(b > a + P);
+    }
+
+    @Test public void deepBacklogDrops() {
+        SlotPacer p = pacer(120, 0);
+        long now = BASE + 100_000;
+        int dropped = 0;
+        for (int i = 0; i < 6; i++) if (p.nextRenderTimeNs(now) == -1) dropped++;
+        assertTrue("frames beyond the lead cap are dropped", dropped >= 3);
+    }
+
+    @Test public void leadShrinksAfterSlackWindow() {
+        SlotPacer p = pacer(120, 0);
+        // A burst makes the lead 1 refresh: frame 2 aims one slot after frame 1
+        p.nextRenderTimeNs(BASE + 100_000);
+        p.nextRenderTimeNs(BASE + 200_000);
+        long lastSlot = 0;
+        // Then 3 s of even arrivals right after each vsync: slack stays >= 1 refresh, so it shrinks once
+        // (after the first 1 s window; later windows have no slack left)
+        for (int i = 1; i < 360; i++) {
+            long now = BASE + i * P + 100_000;
+            lastSlot = slot(p.nextRenderTimeNs(now));
+            if (i == 359) {
+                assertEquals("lead back to the next vsync", now - 100_000 + P, lastSlot);
+            }
+        }
+        assertTrue(p.statsAndReset().contains("shrinks 1"));
+    }
+}

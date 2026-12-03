@@ -142,6 +142,21 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private PerfOverlayListener perfListener;
     // Artemis Handheld: frame pacing measurements (overlay + logcat)
     private volatile PacingTelemetry pacingTelemetry;
+    // Artemis Handheld: Balanced frame pacing (null in the other modes)
+    private volatile SlotPacer slotPacer;
+    private static final long DEFAULT_SLOT_MARGIN_NS = 12_500_000L;
+    // Debug (debug.hh.framelog=1): per-frame "decode done -> render timestamp" lines for A/B latency checks
+    private final boolean frameLog = "1".equals(readDebugProp("debug.hh.framelog"));
+    private final android.util.SparseArray<Long> decodeDoneByIndex = new android.util.SparseArray<>();
+
+    private static String readDebugProp(String name) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            return (String) sp.getMethod("get", String.class).invoke(null, name);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
 
     private static final int CR_MAX_TRIES = 10;
     private static final int CR_RECOVERY_TYPE_NONE = 0;
@@ -789,7 +804,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 public void onFrameRendered(MediaCodec mediaCodec, long presentationTimeUs, long renderTimeNanos) {
                     PacingTelemetry telemetry = pacingTelemetry;
                     if (telemetry != null) {
-                        telemetry.onFramePresented(renderTimeNanos);
+                        telemetry.onFramePresented(renderTimeNanos, presentationTimeUs);
+                    }
+                    SlotPacer pacerForFeedback = slotPacer;
+                    if (pacerForFeedback != null) {
+                        pacerForFeedback.onPresented(presentationTimeUs, renderTimeNanos);
                     }
                     long delta = (renderTimeNanos / 1000000L) - (presentationTimeUs / 1000);
                     if (delta >= 0 && delta < 1000) {
@@ -819,6 +838,13 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             if (d != null && d.getRefreshRate() > 0) panelHz = d.getRefreshRate();
         } catch (Throwable ignored) {}
         this.pacingTelemetry = new PacingTelemetry(panelHz, this.targetFps);
+        if (prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED && SlotPacer.enabledFromSystemProperty()) {
+            long marginNs = SlotPacer.marginFromSystemProperty(DEFAULT_SLOT_MARGIN_NS);
+            this.slotPacer = new SlotPacer(panelHz, this.targetFps, marginNs);
+            LimeLog.info("Balanced pacing: slot pacer, margin " + (marginNs / 1000) + " us");
+        } else {
+            this.slotPacer = null;
+        }
 
         return initializeDecoder(false);
     }
@@ -1090,6 +1116,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             return;
         }
 
+        // Artemis Handheld: the slot pacer's vsync grid
+        SlotPacer pacer = slotPacer;
+        if (pacer != null) {
+            pacer.onVsync(frameTimeNanos);
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             frameTimeNanos -= activity.getWindowManager().getDefaultDisplay().getAppVsyncOffsetNanos();
         }
@@ -1105,6 +1137,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             // by holding onto them for too long. This also ensures we will have that 1 extra
             // frame of buffer to smooth over network/rendering jitter.
             Integer nextOutputBuffer = outputBufferQueue.poll();
+            if (frameLog && nextOutputBuffer != null) {
+                Long done;
+                synchronized (decodeDoneByIndex) { done = decodeDoneByIndex.get(nextOutputBuffer); }
+                if (done != null) LimeLog.info("HHFRAME queue " + done + " " + System.nanoTime());
+            }
             if (nextOutputBuffer != null) {
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -1446,6 +1483,21 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
                                 activeWindowVideoStats.totalFramesRendered++;
                             }
+                            else if (slotPacer != null && slotPacer.hasVsync()) {
+                                // Artemis Handheld: Balanced = slot pacing. Release now, aimed at the next
+                                // free refresh slot (see SlotPacer); no standing queue.
+                                long doneNs = System.nanoTime();
+                                long renderTs = slotPacer.nextRenderTimeNs(doneNs);
+                                if (frameLog) LimeLog.info("HHFRAME slot " + doneNs + " " + renderTs);
+                                if (renderTs < 0) {
+                                    videoDecoder.releaseOutputBuffer(lastIndex, false);
+                                    frameDropped = true;
+                                } else {
+                                    slotPacer.rememberTarget(presentationTimeUs, renderTs);
+                                    videoDecoder.releaseOutputBuffer(lastIndex, renderTs);
+                                    activeWindowVideoStats.totalFramesRendered++;
+                                }
+                            }
                             else {
                                 // For balanced frame pacing case, the Choreographer callback will handle rendering.
                                 // We just put all frames into the output buffer queue and let it handle things.
@@ -1465,6 +1517,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 }
 
                                 // Add this buffer
+                                if (frameLog) {
+                                    synchronized (decodeDoneByIndex) { decodeDoneByIndex.put(lastIndex, System.nanoTime()); }
+                                }
                                 outputBufferQueue.add(lastIndex);
                                 // NB: in BALANCED non presentiamo qui; lasciamo il fallback stats sotto
                             }
@@ -1891,7 +1946,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 // Artemis Handheld: pacing telemetry, in the full overlay and in logcat (tag HHPACING)
                 if (pacingTelemetry != null) {
                     String pacing = pacingTelemetry.summaryAndReset();
-                    LimeLog.info("HHPACING mode=" + prefs.framePacing + " " + pacing.replace('\n', ' '));
+                    SlotPacer pacer = slotPacer;
+                    LimeLog.info("HHPACING mode=" + prefs.framePacing + " " + pacing.replace('\n', ' ')
+                            + (pacer != null ? " | " + pacer.statsAndReset() : ""));
                     if (!prefs.enablePerfOverlayLite) {
                         sb.append('\n').append(pacing);
                     }

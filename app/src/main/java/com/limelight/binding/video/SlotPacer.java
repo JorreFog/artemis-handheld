@@ -1,0 +1,196 @@
+package com.limelight.binding.video;
+
+/**
+ * Artemis Handheld: "slot pacing" for the Balanced frame pacing mode.
+ *
+ * Every decoded frame is released at once, but with a render timestamp aimed at one refresh slot of
+ * the panel. Frames go out one per slot, or one per {@code stride} slots when the panel runs at a
+ * whole multiple of the stream rate (60 fps on 120 Hz: every 2nd refresh, steady phase). Compared with
+ * the old Balanced (a 2-frame queue drained by Choreographer) this keeps the even cadence without a
+ * standing queue.
+ *
+ * Lead handling: a frame that cannot make its cadence slot moves to the earliest slot it can make
+ * (the lead grows by itself). The lead shrinks by one refresh after a 1 s window in which at most 1 %
+ * of frames had less than one refresh of slack (late frames count as tight).
+ *
+ * Not thread-safe by itself: onVsync() comes from the Choreographer thread and nextRenderTimeNs() from
+ * the render thread, so both are synchronized.
+ */
+public final class SlotPacer {
+    private static final long SHRINK_WINDOW_NS = 1_000_000_000L;
+    // Give a refresh of lead back when at most this share of a window's frames had less than a refresh of slack
+    private static final double SHRINK_MAX_TIGHT_SHARE = 0.01;
+    private static final int MAX_LEAD_STRIDES = 2;
+
+    private final int stride;
+    private final long marginNs;
+
+    private long periodNs;
+    private long lastVsyncNs = -1;
+    private long lastTargetNs = -1;
+
+    private long windowStartNs = -1;
+    private int windowFrames;
+    private int windowTight;
+
+    // Counters for logging
+    private int reanchors;
+    private int shrinks;
+    private int drops;
+    // Feedback: actual present minus the targeted slot, per frame (from OnFrameRenderedListener)
+    private final android.util.LongSparseArray<Long> targetByPtsUs = new android.util.LongSparseArray<>();
+    private long feedbackCount;
+    private long feedbackSumNs;
+    private long feedbackMaxNs = Long.MIN_VALUE;
+
+    /**
+     * @param refreshHz panel refresh rate
+     * @param streamFps stream frame rate
+     * @param marginNs  how long before a slot's vsync a frame must be released to make that slot
+     */
+    public SlotPacer(float refreshHz, int streamFps, long marginNs) {
+        float hz = refreshHz > 0 ? refreshHz : 60f;
+        this.periodNs = (long) (1e9 / hz);
+        this.stride = Math.max(1, Math.round(hz / Math.max(1, streamFps)));
+        this.marginNs = Math.max(0, marginNs);
+    }
+
+    public synchronized void onVsync(long vsyncNs) {
+        if (lastVsyncNs > 0) {
+            long d = vsyncNs - lastVsyncNs;
+            // Refine the period from consecutive callbacks (ignore missed callbacks and jumps)
+            if (d > periodNs * 0.8 && d < periodNs * 1.2) {
+                periodNs += (d - periodNs) / 16;
+            }
+        }
+        lastVsyncNs = vsyncNs;
+    }
+
+    public synchronized boolean hasVsync() {
+        return lastVsyncNs > 0;
+    }
+
+    /** The first vsync on the grid that a frame released at nowNs can still make. */
+    long earliestSlot(long nowNs) {
+        long ready = nowNs + marginNs;
+        if (ready <= lastVsyncNs) {
+            return lastVsyncNs;
+        }
+        long k = (ready - lastVsyncNs + periodNs - 1) / periodNs;
+        return lastVsyncNs + k * periodNs;
+    }
+
+    /**
+     * Picks the slot for a frame released now and returns the render timestamp to pass to
+     * MediaCodec.releaseOutputBuffer (half a refresh before the slot, so it lands on that vsync).
+     * Returns nowNs if no vsync has been seen yet, and -1 if the frame should be dropped because the
+     * queue on screen is already MAX_LEAD_STRIDES frames deep.
+     */
+    public synchronized long nextRenderTimeNs(long nowNs) {
+        if (lastVsyncNs <= 0) {
+            return nowNs;
+        }
+        long earliest = earliestSlot(nowNs);
+        long target;
+        if (lastTargetNs < 0) {
+            target = earliest;
+        } else {
+            long cadence = lastTargetNs + stride * periodNs;
+            if (cadence - earliest > MAX_LEAD_STRIDES * stride * periodNs) {
+                // Frames are bunching up far ahead of the screen: drop this one rather than queue it
+                drops++;
+                return -1;
+            }
+            if (windowStartNs < 0) {
+                resetWindow(nowNs);
+            }
+            windowFrames++;
+            if (cadence < earliest) {
+                // Late: take the earliest slot we can make (a skipped refresh, the lead grows)
+                target = earliest;
+                reanchors++;
+                windowTight++;
+            } else {
+                target = cadence;
+                if (cadence - earliest < periodNs) {
+                    windowTight++;
+                }
+                if (nowNs - windowStartNs >= SHRINK_WINDOW_NS) {
+                    if (windowTight <= windowFrames * SHRINK_MAX_TIGHT_SHARE) {
+                        // Nearly every frame in the window had a refresh to spare: give one back
+                        target = cadence - periodNs;
+                        shrinks++;
+                    }
+                    resetWindow(nowNs);
+                }
+            }
+        }
+        lastTargetNs = target;
+        return target - periodNs / 2;
+    }
+
+    private void resetWindow(long nowNs) {
+        windowStartNs = nowNs;
+        windowFrames = 0;
+        windowTight = 0;
+    }
+
+    /** Remember which slot the frame with this decoder PTS was aimed at. */
+    public synchronized void rememberTarget(long ptsUs, long renderTimestampNs) {
+        targetByPtsUs.put(ptsUs, renderTimestampNs + periodNs / 2);
+        while (targetByPtsUs.size() > 64) {
+            targetByPtsUs.removeAt(0);
+        }
+    }
+
+    /** Actual present time for a frame, from MediaCodec.OnFrameRenderedListener. */
+    public synchronized void onPresented(long ptsUs, long renderTimeNs) {
+        int i = targetByPtsUs.indexOfKey(ptsUs);
+        if (i < 0) {
+            return;
+        }
+        long late = renderTimeNs - targetByPtsUs.valueAt(i);
+        targetByPtsUs.removeAt(i);
+        feedbackCount++;
+        feedbackSumNs += late;
+        feedbackMaxNs = Math.max(feedbackMaxNs, late);
+    }
+
+    public synchronized String statsAndReset() {
+        String s = "slot pacing: stride " + stride + ", margin " + (marginNs / 1000) + " us, reanchors "
+                + reanchors + ", shrinks " + shrinks + ", drops " + drops
+                + (feedbackCount > 0 ? String.format(java.util.Locale.US, ", present-target avg %.1f ms max %.1f ms",
+                        feedbackSumNs / 1e6 / feedbackCount, feedbackMaxNs / 1e6) : "");
+        feedbackCount = 0;
+        feedbackSumNs = 0;
+        feedbackMaxNs = Long.MIN_VALUE;
+        reanchors = 0;
+        shrinks = 0;
+        drops = 0;
+        return s;
+    }
+
+    /** False only when the debug.hh.slotpacer system property is "0" (A/B tests against the old queue). */
+    public static boolean enabledFromSystemProperty() {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            String v = (String) sp.getMethod("get", String.class).invoke(null, "debug.hh.slotpacer");
+            return !"0".equals(v != null ? v.trim() : "");
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /** Lead margin from the debug.hh.slotmargin_us system property, or the default. */
+    public static long marginFromSystemProperty(long defaultNs) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            String v = (String) sp.getMethod("get", String.class).invoke(null, "debug.hh.slotmargin_us");
+            if (v != null && !v.isEmpty()) {
+                return Long.parseLong(v.trim()) * 1000L;
+            }
+        } catch (Throwable ignored) {
+        }
+        return defaultNs;
+    }
+}

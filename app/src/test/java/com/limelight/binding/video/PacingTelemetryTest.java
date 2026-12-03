@@ -39,6 +39,18 @@ public class PacingTelemetryTest {
         PacingTelemetry t = new PacingTelemetry(120f, 120);
         t.onFramePresented(0); t.onFramePresented(P120);
         t.summaryAndReset();
-        assertTrue(t.summaryAndReset().contains("Present: no render callbacks"));
+        assertTrue(t.summaryAndReset().contains("Release: no render callbacks"));
+    }
+
+    @Test public void receiveToScreenPercentiles() {
+        PacingTelemetry t = new PacingTelemetry(120f, 120);
+        for (int i = 0; i < 100; i++) {
+            long enqUs = 1_000_000L + i * 8_333L;
+            long presentNs = enqUs * 1000L + (i < 95 ? 5_000_000L : 20_000_000L);
+            t.onFramePresented(presentNs, enqUs);
+        }
+        String s = t.summaryAndReset();
+        assertTrue(s, s.contains("Receive to release: p50 5.0 ms"));
+        assertTrue(s, s.contains("p95 20.0 ms") || s.contains("p95 5.0 ms"));
     }
 }
