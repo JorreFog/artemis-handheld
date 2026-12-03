@@ -71,7 +71,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 public class PcView extends AppCompatActivity implements AdapterFragmentCallbacks {
-    private RelativeLayout noPcFoundLayout;
+    private View noPcFoundLayout;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
@@ -942,6 +942,8 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         UiHelper.applyStatusBarPadding(listView);
         registerForContextMenu(listView);
         com.limelight.ui.HandheldUi.attachGridShortcuts(listView);
+        // Artemis Handheld: d-pad starts on the PC tiles, not the header buttons
+        listView.requestFocus();
     }
 
     public static class ComputerObject {

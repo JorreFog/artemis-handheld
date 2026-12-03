@@ -34,15 +34,18 @@
 
         <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
             android:id="@+id/profilesButton"
+            android:nextFocusDown="@+id/fragmentView"
             style="@style/HH.ProfileButton"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_marginEnd="8dp"
             android:contentDescription="@string/profile_manager_choose_profile"
+            app:collapsedSize="48dp"
             app:icon="@drawable/ic_profiles" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/manuallyAddPc"
+            android:nextFocusDown="@+id/fragmentView"
             style="@style/HH.HeaderButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -52,6 +55,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/settingsButton"
+            android:nextFocusDown="@+id/fragmentView"
             style="@style/HH.HeaderButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -61,6 +65,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/helpButton"
+            android:nextFocusDown="@+id/fragmentView"
             style="@style/HH.HeaderButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

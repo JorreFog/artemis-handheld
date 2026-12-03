@@ -49,6 +49,19 @@ public final class HandheldUi {
         View hintB = activity.findViewById(R.id.hhHintB);
         if (glyphB != null) glyphB.setVisibility(backVisibility);
         if (hintB != null) hintB.setVisibility(backVisibility);
+
+        // The menus draw under the system bars (UiHelper.notifyNewRootView only pads for tappable
+        // insets, which are 0 in gesture navigation). Keep the hint bar above the gesture handle.
+        final View hints = activity.findViewById(R.id.hhHints);
+        if (hints != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            final int baseBottom = hints.getPaddingBottom();
+            hints.setOnApplyWindowInsetsListener((v, insets) -> {
+                int navBottom = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), baseBottom + navBottom);
+                return insets;
+            });
+            hints.requestApplyInsets();
+        }
     }
 
     /**

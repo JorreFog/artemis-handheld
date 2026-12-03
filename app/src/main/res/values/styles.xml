@@ -34,6 +34,13 @@
         <item name="colorOnSurface">@color/hh_earthshine</item>
         <item name="android:textColorPrimary">@color/hh_earthshine</item>
         <item name="android:textColorSecondary">@color/hh_dust</item>
+        <item name="colorPrimaryContainer">@color/hh_ridge</item>
+        <item name="colorOnPrimaryContainer">@color/hh_earthshine</item>
+        <item name="colorSecondaryContainer">@color/hh_ridge</item>
+        <item name="colorOnSecondaryContainer">@color/hh_earthshine</item>
+        <item name="android:alertDialogTheme">@style/HH.Dialog</item>
+        <item name="alertDialogTheme">@style/HH.Dialog.Compat</item>
+        <item name="materialAlertDialogTheme">@style/HH.Dialog.Compat</item>
     </style>
 
     <style name="StreamBaseTheme" parent="AppBaseTheme">

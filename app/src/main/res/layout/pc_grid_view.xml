@@ -7,6 +7,7 @@
     android:columnWidth="300dp"
     android:stretchMode="columnWidth"
     android:focusable="true"
+    android:focusedByDefault="true"
     android:focusableInTouchMode="true"
     android:nextFocusUp="@id/manuallyAddPc"
     android:listSelector="@android:color/transparent"

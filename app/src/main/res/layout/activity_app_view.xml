@@ -36,6 +36,7 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:contentDescription="@string/profile_manager_choose_profile"
+            app:collapsedSize="48dp"
             app:icon="@drawable/ic_profiles" />
     </LinearLayout>
 
