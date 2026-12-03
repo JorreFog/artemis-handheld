@@ -41,6 +41,34 @@ Host refresh hint: Vibepollo logs `client_display_refresh_millihz=0` at launch b
 client's exact rate later only when it differs from the launch mode. The Odin panel runs at 120.00 Hz,
 the same as the virtual display, so nothing changes. Not a bug.
 
+## AYN Thor (Android 13, same chip), 2026-12-03
+
+Same host, pattern and method. The top panel runs at 120 Hz while streaming.
+
+| Mode | fps | Evenly spaced before | After the present-phase fix | Decode done → on screen p50 |
+|---|---|---|---|---|
+| Balanced, slot pacing | 120 | 99.8 % | 99.9 % | 23.4 ms (unchanged) |
+| Balanced, slot pacing | 60 | 93.8 % | **98.1 %** | 48.6 → 55.6 ms |
+| Smoothness, slot pacing | 60 | 93.9 % | **98.1 %** | |
+| Cap FPS, slot pacing | 60 | | **98.2 %** | |
+| Smoothness, slot pacing | 120 | 99.9 % | 99.9 % | 45.1 ms |
+| Lowest latency | 120 | 93.9 % | | |
+
+At 60 fps on 120 Hz the Thor showed a short interval followed by a long one about twice a second:
+SurfaceFlinger presented those frames one refresh *early*. A larger margin (16.7 and 21 ms) changed
+nothing. On Android 13+ the pacer now reads each vsync's expected present time
+(`Choreographer.postVsyncCallback`); the real present runs 7.2 ms after the frame-time grid on the
+Thor. Below the panel rate (stride 2) the render timestamp is moved onto the first real present after
+the slot: 98.1 % even, for one refresh more latency. Reading the same phase as the present 1.2 ms
+*before* the slot (no extra latency) made it worse, 88.1 %. At the panel rate the old grid stays.
+`present offset` in the `HHPACING` slot line shows the measured phase.
+
+Still open on the Thor: Smoothness holds a deep queue (decode → screen 85 ms at 60 fps, 45 ms at
+120 fps); the lead rarely shrinks in the never-drop modes.
+
+Test trap: the Thor sleeps on its screen timeout during long runs (the app then reports the PC
+offline). Use `adb shell svc power stayon usb` for the run and switch it back off afterwards.
+
 ## Reproduce
 
 `tools/pacing-bench/pacing-run.sh <latency|balanced|smoothness> <seconds> [fps]` with `HOST_UUID` and

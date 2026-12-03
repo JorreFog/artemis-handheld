@@ -31,6 +31,9 @@ public final class SlotPacer {
     private long periodNs;
     private long lastVsyncNs = -1;
     private long lastTargetNs = -1;
+    // Phase of the real present after the frame-time grid, in [0, period) (API 33+); 0 when unknown
+    private long presentOffsetNs;
+    private boolean presentOffsetSeen;
 
     private long windowStartNs = -1;
     private int windowFrames;
@@ -79,6 +82,42 @@ public final class SlotPacer {
         lastVsyncNs = vsyncNs;
     }
 
+    /**
+     * The real present time for a vsync (Choreographer.FrameData, API 33+). Slots stay on the frame-time
+     * grid, where the margin was measured; the render timestamp is moved onto the present grid so it
+     * sits half a refresh before the slot's real present. On the AYN Thor the frame time runs ~4 ms ahead
+     * of the present, which put the old timestamp on the boundary between two presents: SurfaceFlinger
+     * showed some frames a refresh early (a short interval, then a long one).
+     */
+    public synchronized void onPresentTime(long frameTimeNs, long expectedPresentNs) {
+        long ahead = expectedPresentNs - frameTimeNs;
+        if (ahead < 0 || ahead > 8 * periodNs) {
+            return;
+        }
+        // The expected present is whole refreshes of pipeline ahead plus a phase; only the phase moves
+        // the timestamp (the slot choice already accounts for the pipeline through the margin).
+        long phase = ahead % periodNs;
+        if (!presentOffsetSeen) {
+            presentOffsetNs = phase;
+            presentOffsetSeen = true;
+        } else {
+            long d = phase - presentOffsetNs;
+            if (d > periodNs / 2) d -= periodNs;
+            if (d < -periodNs / 2) d += periodNs;
+            presentOffsetNs = Math.floorMod(presentOffsetNs + d / 8, periodNs);
+        }
+    }
+
+    /**
+     * Measured on the AYN Thor (docs/PACING-MEASUREMENTS.md): with the stream below the panel rate
+     * (stride 2), aiming at the first real present after the frame-time slot took evenly spaced frames
+     * from 93.8 % to 98.3 % for one refresh more latency; reading the phase as the present just before
+     * the slot made it worse (88 %). At stride 1 the frame-time grid was already 99.8 % even, so it stays.
+     */
+    private long timestampShiftNs() {
+        return stride > 1 ? presentOffsetNs : 0;
+    }
+
     public synchronized boolean hasVsync() {
         return lastVsyncNs > 0;
     }
@@ -115,7 +154,7 @@ public final class SlotPacer {
                     // Too deep: don't let latency grow without bound
                     squeezes++;
                     lastTargetNs = cap;
-                    return cap - periodNs / 2;
+                    return cap - periodNs / 2 + timestampShiftNs();
                 }
             } else if (cadence - earliest > MAX_LEAD_STRIDES * stride * periodNs) {
                 // Frames are bunching up far ahead of the screen: drop this one rather than queue it
@@ -147,7 +186,7 @@ public final class SlotPacer {
             }
         }
         lastTargetNs = target;
-        return target - periodNs / 2;
+        return target - periodNs / 2 + timestampShiftNs();
     }
 
     private void resetWindow(long nowNs) {
@@ -178,7 +217,8 @@ public final class SlotPacer {
     }
 
     public synchronized String statsAndReset() {
-        String s = "slot pacing: stride " + stride + ", margin " + (marginNs / 1000) + " us, reanchors "
+        String s = "slot pacing: stride " + stride + ", margin " + (marginNs / 1000) + " us, present offset "
+                + (presentOffsetSeen ? (presentOffsetNs / 1000) + " us" : "n/a") + ", reanchors "
                 + reanchors + ", shrinks " + shrinks + (neverDrop ? ", squeezes " + squeezes : ", drops " + drops)
                 + (feedbackCount > 0 ? String.format(java.util.Locale.US, ", present-target avg %.1f ms max %.1f ms",
                         feedbackSumNs / 1e6 / feedbackCount, feedbackMaxNs / 1e6) : "");

@@ -117,4 +117,48 @@ public class SlotPacerTest {
             prev = s2;
         }
     }
+
+    /**
+     * On the AYN Thor, Choreographer's frame time runs ~4 ms ahead of the panel's real present, so a
+     * render timestamp half a refresh before the frame-time slot sat on the boundary between two
+     * present vsyncs and SurfaceFlinger sometimes showed the frame a refresh early. With the expected
+     * present time known, the timestamp is centred between two real presents.
+     */
+    @Test public void renderTimestampCentredOnPresentGrid() {
+        SlotPacer p = pacer(60, 2_000_000);
+        long off = 3_000_000;
+        for (int i = 0; i < 40; i++) p.onPresentTime(BASE + i * P, BASE + i * P + off);
+        long now = BASE + 3_000_000;
+        long ts = p.nextRenderTimeNs(now);
+        long frameSlot = p.earliestSlot(now);
+        // half a refresh before the slot's real present
+        long d = Math.abs(ts - (frameSlot + off - P / 2));
+        assertTrue("render ts off by " + d, d < 200_000);
+    }
+
+    /** FrameData's expected present includes whole refreshes of pipeline; only the phase counts. */
+    @Test public void pipelineRefreshesIgnoredOnlyPhaseUsed() {
+        SlotPacer p = pacer(60, 2_000_000);
+        long off = 3_000_000;
+        for (int i = 0; i < 40; i++) p.onPresentTime(BASE + i * P, BASE + i * P + 3 * P + off);
+        long now = BASE + 3_000_000;
+        long d = Math.abs(p.nextRenderTimeNs(now) - (p.earliestSlot(now) + off - P / 2));
+        assertTrue("render ts off by " + d, d < 200_000);
+    }
+
+    /** At the panel rate (stride 1) the frame-time grid is kept: the measured phase is not applied. */
+    @Test public void strideOneKeepsFrameTimeGrid() {
+        SlotPacer p = pacer(120, 2_000_000);
+        for (int i = 0; i < 40; i++) p.onPresentTime(BASE + i * P, BASE + i * P + 2 * P + 7_170_000);
+        long now = BASE + 3_000_000;
+        assertEquals(p.earliestSlot(now) - P / 2, p.nextRenderTimeNs(now));
+    }
+
+    @Test public void implausiblePresentOffsetIgnored() {
+        SlotPacer p = pacer(120, 2_000_000);
+        p.onPresentTime(BASE, BASE + 12 * P);   // implausibly far ahead
+        p.onPresentTime(BASE, BASE - 1_000_000); // before the frame time
+        long now = BASE + 3_000_000;
+        assertEquals(p.earliestSlot(now) - P / 2, p.nextRenderTimeNs(now));
+    }
 }

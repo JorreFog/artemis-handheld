@@ -1218,8 +1218,55 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         doCodecRecoveryIfRequired(CR_FLAG_CHOREOGRAPHER);
 
         // Request another callback for next frame
-        Choreographer.getInstance().postFrameCallback(this);
+        postNextFrameCallback();
     }
+
+    /**
+     * Artemis Handheld: slot pacing on Android 13+ uses the vsync callback, whose FrameData carries the
+     * frame's expected present time (see SlotPacer.onPresentTime). Other modes keep the frame callback.
+     */
+    private void postNextFrameCallback() {
+        SlotPacer pacer = slotPacer;
+        if (pacer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (presentTimeCallback == null) {
+                presentTimeCallback = new PresentTimeCallback(this);
+            }
+            presentTimeCallback.post();
+        } else {
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private static final class PresentTimeCallback implements Choreographer.VsyncCallback {
+        private final MediaCodecDecoderRenderer renderer;
+
+        PresentTimeCallback(MediaCodecDecoderRenderer renderer) {
+            this.renderer = renderer;
+        }
+
+        void post() {
+            Choreographer.getInstance().postVsyncCallback(this);
+        }
+
+        void remove() {
+            Choreographer.getInstance().removeVsyncCallback(this);
+        }
+
+        @Override
+        public void onVsync(Choreographer.FrameData data) {
+            long frameTimeNs = data.getFrameTimeNanos();
+            SlotPacer pacer = renderer.slotPacer;
+            if (pacer != null) {
+                pacer.onPresentTime(frameTimeNs,
+                        data.getPreferredFrameTimeline().getExpectedPresentationTimeNanos());
+            }
+            renderer.doFrame(frameTimeNs);
+        }
+    }
+
+    // Only touched on the Choreographer thread
+    private PresentTimeCallback presentTimeCallback;
 
     private void startChoreographerThread() {
         if (prefs.framePacing != PreferenceConfiguration.FRAME_PACING_BALANCED && slotPacer == null) {
@@ -1236,7 +1283,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         choreographerHandler.post(new Runnable() {
             @Override
             public void run() {
-                Choreographer.getInstance().postFrameCallback(MediaCodecDecoderRenderer.this);
+                postNextFrameCallback();
             }
         });
     }
@@ -1699,6 +1746,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
                     // Deregister the frame callback (if registered)
                     Choreographer.getInstance().removeFrameCallback(MediaCodecDecoderRenderer.this);
+                    if (presentTimeCallback != null) {
+                        presentTimeCallback.remove();
+                    }
                 }
             });
         }
