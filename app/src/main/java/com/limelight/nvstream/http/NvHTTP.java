@@ -919,6 +919,29 @@ public class NvHTTP {
         return true;
     }
 
+    /**
+     * Artemis Handheld: change the running stream's encoder bitrate (Vibepollo/Apollo GET /bitrate,
+     * src/nvhttp.cpp setBitrate). Authenticated like every other HTTPS call: the pairing's client
+     * certificate, checked against the pinned server certificate. The host needs the "View stream"
+     * permission for this device. Returns the kbps the host applied (it clamps to its max_bitrate).
+     * Errors come back as HostHttpResponseException: 400 invalid/does not fit the pacing ceiling,
+     * 403 permission or unknown certificate, 404 no active session (or a host without the endpoint).
+     */
+    public int setRuntimeBitrate(int encoderKbps) throws IOException, XmlPullParserException {
+        String xmlStr = openHttpConnectionToString(httpClientLongConnectTimeout, getHttpsUrl(true),
+                "bitrate", "bitrate=" + encoderKbps);
+        return Integer.parseInt(getXmlString(xmlStr, "bitrate", true).trim());
+    }
+
+    /**
+     * Artemis Handheld: Vibepollo GET /api/abr/capabilities. Vibepollo answers
+     * {"supported":false,"version":1,"features":["runtime_bitrate"]}: no host-side ABR, the client
+     * runs its own controller and applies it through /bitrate.
+     */
+    public String getAbrCapabilities() throws IOException {
+        return openHttpConnectionToString(httpClientLongConnectTimeout, getHttpsUrl(true), "api/abr/capabilities", null);
+    }
+
     public String getClipboard() throws IOException {
         // Add type for future-proof
         // Might return arbitrary type from host if not set

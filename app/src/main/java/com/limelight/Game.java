@@ -285,8 +285,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private boolean clipboardSyncRunning = false;
 
     private NvHTTP httpConn;
-    // Artemis Handheld: 10-bit SDR request (docs/research/quality-codecs.md)
+    // Artemis Handheld: 10-bit SDR request and client ABR (docs/research/quality-codecs.md)
     private boolean hhTenBitSdr;
+    private int hhStreamBitrateKbps;
+    private com.limelight.abr.AbrSession hhAbr;
 
     public interface GameMenuCallbacks {
         void showMenu(GameInputDevice devic);
@@ -817,6 +819,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 .setColorRange(decoderRenderer.getPreferredColorRange())
                 .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
                 .build();
+        hhStreamBitrateKbps = config.getBitrate();
 
         // Initialize the connection
         conn = new NvConnection(getApplicationContext(),
@@ -3469,6 +3472,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        stopHandheldAbr();
         if (connecting || connected) {
             connecting = connected = false;
             updatePipAutoEnter();
@@ -3690,8 +3694,35 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         });
     }
 
+    // Artemis Handheld: client ABR on Vibepollo's /bitrate (com.limelight.abr)
+    private synchronized void startHandheldAbr() {
+        if (!prefConfig.autoBitrate || hhAbr != null) {
+            return;
+        }
+        if (httpConn == null || hhStreamBitrateKbps <= 0) {
+            LimeLog.warning("HHABR not started: no paired HTTPS client for this stream");
+            return;
+        }
+        hhAbr = com.limelight.abr.AbrAndroid.create(this, httpConn, decoderRenderer, hhStreamBitrateKbps,
+                prefConfig.audioConfiguration.channelCount,
+                message -> runOnUiThread(() -> Toast.makeText(Game.this, message, Toast.LENGTH_LONG).show()));
+        decoderRenderer.setAbrSession(hhAbr);
+        hhAbr.start();
+    }
+
+    private synchronized void stopHandheldAbr() {
+        if (hhAbr != null) {
+            hhAbr.stop();
+            if (decoderRenderer != null) {
+                decoderRenderer.setAbrSession(null);
+            }
+            hhAbr = null;
+        }
+    }
+
     @Override
     public void connectionStarted() {
+        startHandheldAbr();
         runOnUiThread(new Runnable() {
             @Override
             public void run() {

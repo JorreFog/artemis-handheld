@@ -189,7 +189,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private VideoStats activeWindowVideoStats;
     private VideoStats lastWindowVideoStats;
     private VideoStats globalVideoStats;
-    // Artemis Handheld: 10-bit SDR stream
+    // Artemis Handheld: cumulative {frames, lost frames, loss events} for the client ABR,
+    // published once per stats window; ABR line for the perf overlay; 10-bit SDR stream
+    private volatile long[] handheldAbrCounters;
+    private volatile com.limelight.abr.AbrSession abrSession;
     private boolean tenBitSdr;
 
     private long lastTimestampUs;
@@ -549,6 +552,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     public int getActiveVideoFormat() {
         return this.videoFormat;
+    }
+
+    // Artemis Handheld: client ABR inputs and overlay line
+    public long[] getHandheldAbrCounters() {
+        return handheldAbrCounters;
+    }
+
+    public void setAbrSession(com.limelight.abr.AbrSession session) {
+        this.abrSession = session;
     }
 
     // Artemis Handheld: a Main10 stream that carries SDR (Vibepollo "10-bit SDR"). Call before setup.
@@ -1964,6 +1976,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                         sb.append('\n').append(pacing);
                     }
                 }
+                com.limelight.abr.AbrSession abr = abrSession;
+                String abrLine = abr != null ? abr.getOverlayLine() : null;
+                if (abrLine != null) {
+                    sb.append(prefs.enablePerfOverlayLite ? '\t' : '\n').append(abrLine);
+                }
                 String fullLog = sb.toString();
                 if(prefs.enablePerfOverlay) {
                     perfListener.onPerfUpdate(fullLog);
@@ -1976,6 +1993,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 }
             }
             globalVideoStats.add(activeWindowVideoStats);
+            handheldAbrCounters = new long[] {globalVideoStats.totalFrames,
+                    globalVideoStats.framesLost, globalVideoStats.frameLossEvents};
             lastWindowVideoStats.copy(activeWindowVideoStats);
             activeWindowVideoStats.clear();
             activeWindowVideoStats.measurementStartTimestamp = SystemClock.uptimeMillis();

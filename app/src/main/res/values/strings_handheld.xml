@@ -29,4 +29,6 @@
     <string name="hh_summary_10bit_sdr">Smoother skies and dark gradients at the same bitrate. On the PC, turn on \"10-bit SDR instead of HDR\" for this device in Vibepollo\'s Client Management, or it may send HDR.</string>
     <string name="hh_10bit_no_decoder">10-bit colour: this device has no 10-bit decoder. Streaming 8-bit.</string>
     <string name="hh_10bit_host_hdr">The PC sent HDR. Turn on \"10-bit SDR instead of HDR\" for this device in Vibepollo\'s Client Management.</string>
+    <string name="hh_title_auto_bitrate">Automatic bitrate</string>
+    <string name="hh_summary_auto_bitrate">Lowers the bitrate when Wi-Fi drops frames and raises it again slowly. Never goes above the bitrate setting.</string>
 </resources>
