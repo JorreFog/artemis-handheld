@@ -1,3 +1,27 @@
+# Artemis Handheld
+
+A fork of [Artemis](https://github.com/ClassicOldSong/moonlight-android) (itself a fork of
+Moonlight for Android) tuned for Snapdragon 8 Gen 2 handhelds, the **AYN Odin 2 Portal** and the
+**AYN Thor**, streaming from a [Vibepollo](https://github.com/Nonary/Vibepollo) host.
+
+It installs next to Artemis (app ID `com.limelight.handheld`). It is an unofficial fork, not
+affiliated with Moonlight, Artemis, Vibepollo or AYN.
+
+What it changes so far:
+
+- **Frame pacing works.** Upstream silently forced the Balanced mode and bypassed its pacing with a
+  "newest frame only" shortcut; the Frame pacing setting now does what it says.
+- **One refresh-rate request.** A second `Surface.setFrameRate` call could pull a 120 Hz panel down
+  to 60 Hz.
+- **Exact-refresh hint Vibepollo accepts.** `clientRefreshRateX100` is now the per-frame rate
+  (e.g. 60.00 for a 60 fps stream on a 120 Hz panel); Vibepollo ignored the old value.
+- **Handheld menus:** true-black OLED theme, controller hint bar, X/Y opens the options menu,
+  status in words, idle dimming against burn-in. See [docs/HANDHELD-DESIGN.md](docs/HANDHELD-DESIGN.md).
+
+Planned work and research notes are in [docs/](docs/). License: GPL-3.0, as upstream.
+
+---
+
 # Artemis Android
 
 Previously named Moonlight Noir

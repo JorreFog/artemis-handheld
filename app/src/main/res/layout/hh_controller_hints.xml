@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Controller hint bar: says which pad button does what on this screen. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hhHints"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical|start"
+    android:paddingStart="@dimen/hh_edge"
+    android:paddingEnd="@dimen/hh_edge"
+    android:paddingTop="10dp"
+    android:paddingBottom="14dp"
+    android:importantForAccessibility="no">
+
+    <TextView style="@style/HH.Glyph" android:text="@string/hh_glyph_a" />
+    <TextView style="@style/HH.HintLabel" android:id="@+id/hhHintA" android:text="@string/hh_hint_open" />
+    <TextView style="@style/HH.Glyph" android:text="@string/hh_glyph_x" />
+    <TextView style="@style/HH.HintLabel" android:text="@string/hh_hint_options" />
+    <TextView style="@style/HH.Glyph" android:id="@+id/hhGlyphB" android:text="@string/hh_glyph_b" />
+    <TextView style="@style/HH.HintLabel" android:id="@+id/hhHintB" android:text="@string/hh_hint_back" />
+</LinearLayout>

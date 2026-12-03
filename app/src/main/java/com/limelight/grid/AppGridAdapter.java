@@ -28,7 +28,7 @@ import java.util.Set;
 @SuppressWarnings("unchecked")
 public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
     private static final int ART_WIDTH_PX = 300;
-    private static final int SMALL_WIDTH_DP = 110;
+    private static final int SMALL_WIDTH_DP = 116;
     private static final int LARGE_WIDTH_DP = 170;
 
     private final ComputerDetails computer;
@@ -172,7 +172,19 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         // Let the cached asset loader handle it
         loader.populateImageView(obj.app, imgView, txtView);
 
-        if (obj.isRunning) {
+        // Artemis Handheld: the title always sits under the poster, and a running game gets a
+        // "Running" badge rather than a dimmed play icon over the art.
+        TextView titleView = parentView.findViewById(R.id.hh_title);
+        if (titleView != null) {
+            titleView.setText(obj.app.getAppName());
+        }
+        View runningBadge = parentView.findViewById(R.id.hh_running);
+        if (runningBadge != null) {
+            runningBadge.setVisibility(obj.isRunning ? View.VISIBLE : View.GONE);
+            overlayView.setVisibility(View.GONE);
+            gridMask.setBackgroundColor(0x00000000);
+        }
+        else if (obj.isRunning) {
             // Show the play button overlay
             overlayView.setImageResource(R.drawable.ic_play);
             overlayView.setVisibility(View.VISIBLE);

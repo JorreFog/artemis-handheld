@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one bold element: a halo ring on whatever the controller is pointing at. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/hh_radius_tile" />
+            <solid android:color="@color/hh_ridge" />
+            <stroke android:width="3dp" android:color="@color/hh_halo" />
+        </shape>
+    </item>
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/hh_radius_tile" />
+            <solid android:color="@color/hh_basalt" />
+            <stroke android:width="3dp" android:color="@color/hh_halo" />
+        </shape>
+    </item>
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/hh_radius_tile" />
+            <solid android:color="@color/hh_basalt" />
+            <stroke android:width="3dp" android:color="@color/hh_halo" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/hh_radius_tile" />
+            <solid android:color="@color/hh_basalt" />
+        </shape>
+    </item>
+</selector>

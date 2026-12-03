@@ -327,6 +327,8 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
 
         String computerName = getIntent().getStringExtra(NAME_EXTRA);
 
+        com.limelight.ui.HandheldUi.setHints(this, R.string.hh_hint_play, true);
+
         TextView label = findViewById(R.id.appListText);
         setTitle(computerName);
         label.setText(computerName);
@@ -395,6 +397,11 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
         // Display a decoder crash notification if we've returned after a crash
         UiHelper.showDecoderCrashDialog(this);
 
+        if (idleDimmer == null) {
+            idleDimmer = new com.limelight.ui.HandheldUi.IdleDimmer(this);
+        }
+        idleDimmer.start();
+
         inForeground = true;
         startComputerUpdates();
 
@@ -413,9 +420,36 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
         }
     }
 
+
+    // --- Artemis Handheld: idle dimming for the AMOLED panels ---
+    private com.limelight.ui.HandheldUi.IdleDimmer idleDimmer;
+
+    private boolean wakeFromIdle() {
+        return idleDimmer != null && idleDimmer.onUserInput();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return wakeFromIdle() || super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        return wakeFromIdle() || super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        return wakeFromIdle() || super.dispatchGenericMotionEvent(event);
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
+
+        if (idleDimmer != null) {
+            idleDimmer.stop();
+        }
 
         inForeground = false;
         stopComputerUpdates();
@@ -772,6 +806,7 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
         });
         UiHelper.applyStatusBarPadding(listView);
         registerForContextMenu(listView);
+        com.limelight.ui.HandheldUi.attachGridShortcuts(listView);
         listView.requestFocus();
     }
 

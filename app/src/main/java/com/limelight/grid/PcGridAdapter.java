@@ -74,6 +74,30 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
             txtView.setAlpha(0.4f);
         }
 
+        // Artemis Handheld: say the state in words, with a coloured dot.
+        TextView statusView = parentView.findViewById(R.id.grid_status);
+        View statusDot = parentView.findViewById(R.id.grid_status_dot);
+        if (statusView != null && statusDot != null) {
+            int statusText;
+            int statusColor;
+            if (obj.details.state == ComputerDetails.State.UNKNOWN) {
+                statusText = R.string.hh_status_checking;
+                statusColor = R.color.hh_dust;
+            } else if (obj.details.state == ComputerDetails.State.OFFLINE) {
+                statusText = R.string.hh_status_offline;
+                statusColor = R.color.hh_dust;
+            } else if (obj.details.pairState == PairingManager.PairState.NOT_PAIRED) {
+                statusText = R.string.hh_status_pair;
+                statusColor = R.color.hh_attention;
+            } else {
+                statusText = R.string.hh_status_ready;
+                statusColor = R.color.hh_ready;
+            }
+            statusView.setText(statusText);
+            statusDot.getBackground().mutate().setTint(context.getResources().getColor(statusColor, context.getTheme()));
+            statusDot.setAlpha(obj.details.state == ComputerDetails.State.ONLINE ? 1.0f : 0.6f);
+        }
+
         if (obj.details.state == ComputerDetails.State.OFFLINE) {
             overlayView.setImageResource(R.drawable.ic_pc_offline);
             overlayView.setAlpha(0.4f);

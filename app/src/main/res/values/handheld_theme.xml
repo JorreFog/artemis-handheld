@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Artemis Handheld design tokens. See docs/HANDHELD-DESIGN.md. -->
+<resources>
+    <!-- OLED: true black means pixels off (power, and nothing to burn in). -->
+    <color name="hh_black">#000000</color>
+    <color name="hh_basalt">#15171C</color>
+    <color name="hh_ridge">#2A2E37</color>
+    <color name="hh_earthshine">#E8EEF9</color>
+    <color name="hh_dust">#8B93A3</color>
+    <color name="hh_halo">#9CC3FF</color>
+    <color name="hh_halo_glow">#339CC3FF</color>
+    <color name="hh_ready">#6FD3A6</color>
+    <color name="hh_attention">#F2C46D</color>
+
+    <!-- Type scale (sp): 13 hint / 16 body / 21 tile title / 30 screen title -->
+    <dimen name="hh_text_hint">13sp</dimen>
+    <dimen name="hh_text_body">16sp</dimen>
+    <dimen name="hh_text_tile">21sp</dimen>
+    <dimen name="hh_text_title">30sp</dimen>
+
+    <dimen name="hh_edge">28dp</dimen>
+    <dimen name="hh_gap">16dp</dimen>
+    <dimen name="hh_radius_tile">14dp</dimen>
+    <dimen name="hh_radius_chip">999dp</dimen>
+
+    <style name="HH.Title" parent="">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/hh_text_title</item>
+        <item name="android:textColor">@color/hh_earthshine</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+    <style name="HH.TileTitle" parent="">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/hh_text_tile</item>
+        <item name="android:textColor">@color/hh_earthshine</item>
+    </style>
+    <style name="HH.Body" parent="">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textSize">@dimen/hh_text_body</item>
+        <item name="android:textColor">@color/hh_dust</item>
+    </style>
+    <style name="HH.Hint" parent="">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textSize">@dimen/hh_text_hint</item>
+        <item name="android:textColor">@color/hh_dust</item>
+    </style>
+    <style name="HH.HeaderButton" parent="Widget.MaterialComponents.Button.TextButton.Icon">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">@dimen/hh_text_body</item>
+        <item name="android:textColor">@color/hh_earthshine</item>
+        <item name="iconTint">@color/hh_earthshine</item>
+        <item name="iconPadding">8dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="shapeAppearance">@style/HH.Shape.Chip</item>
+        <item name="backgroundTint">@color/hh_header_button_bg</item>
+        <item name="strokeColor">@color/hh_header_button_stroke</item>
+        <item name="strokeWidth">2dp</item>
+        <item name="rippleColor">@color/hh_halo_glow</item>
+    </style>
+    <style name="HH.Shape.Chip" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+    <style name="HH.Glyph" parent="">
+        <item name="android:layout_width">24dp</item>
+        <item name="android:layout_height">24dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/hh_button_glyph</item>
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/hh_earthshine</item>
+    </style>
+    <style name="HH.HintLabel" parent="HH.Hint">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:layout_marginEnd">24dp</item>
+    </style>
+    <style name="HH.ProfileButton" parent="Widget.MaterialComponents.ExtendedFloatingActionButton.Icon">
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">@dimen/hh_text_body</item>
+        <item name="android:textColor">@color/hh_earthshine</item>
+        <item name="iconTint">@color/hh_earthshine</item>
+        <item name="backgroundTint">@color/hh_header_button_bg</item>
+        <item name="strokeColor">@color/hh_header_button_stroke</item>
+        <item name="strokeWidth">2dp</item>
+        <item name="rippleColor">@color/hh_halo_glow</item>
+        <item name="elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="shapeAppearanceOverlay">@style/HH.Shape.Chip</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>

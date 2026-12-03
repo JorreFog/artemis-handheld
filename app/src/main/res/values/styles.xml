@@ -19,10 +19,21 @@
         <!-- All customizations that are NOT specific to a particular API-level can go here. -->
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:statusBarColor">#1A1A1A</item>
-        <item name="android:navigationBarColor">#1A1A1A</item>
-        <item name="android:colorBackground">#1A1A1A</item>
-        <item name="android:windowBackground">#1A1A1A</item>
+        <!-- Artemis Handheld: true black for OLED, Atkinson Hyperlegible Next everywhere,
+             halo blue as the one accent. -->
+        <item name="android:statusBarColor">@color/hh_black</item>
+        <item name="android:navigationBarColor">@color/hh_black</item>
+        <item name="android:colorBackground">@color/hh_black</item>
+        <item name="android:windowBackground">@color/hh_black</item>
+        <item name="android:fontFamily">@font/atkinson</item>
+        <item name="fontFamily">@font/atkinson</item>
+        <item name="colorPrimary">@color/hh_halo</item>
+        <item name="colorOnPrimary">@color/hh_black</item>
+        <item name="colorSecondary">@color/hh_halo</item>
+        <item name="colorSurface">@color/hh_basalt</item>
+        <item name="colorOnSurface">@color/hh_earthshine</item>
+        <item name="android:textColorPrimary">@color/hh_earthshine</item>
+        <item name="android:textColorSecondary">@color/hh_dust</item>
     </style>
 
     <style name="StreamBaseTheme" parent="AppBaseTheme">
