@@ -140,6 +140,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private String glRenderer;
     private boolean foreground = true;
     private PerfOverlayListener perfListener;
+    // Artemis Handheld: frame pacing measurements (overlay + logcat)
+    private volatile PacingTelemetry pacingTelemetry;
 
     private static final int CR_MAX_TRIES = 10;
     private static final int CR_RECOVERY_TYPE_NONE = 0;
@@ -779,10 +781,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
         }
 
-        if (USE_FRAME_RENDER_TIME && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        // Artemis Handheld: always install the listener; it feeds the pacing telemetry with true
+        // present times. Upstream's render-time latency accounting stays behind USE_FRAME_RENDER_TIME.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             videoDecoder.setOnFrameRenderedListener(new MediaCodec.OnFrameRenderedListener() {
                 @Override
                 public void onFrameRendered(MediaCodec mediaCodec, long presentationTimeUs, long renderTimeNanos) {
+                    PacingTelemetry telemetry = pacingTelemetry;
+                    if (telemetry != null) {
+                        telemetry.onFramePresented(renderTimeNanos);
+                    }
                     long delta = (renderTimeNanos / 1000000L) - (presentationTimeUs / 1000);
                     if (delta >= 0 && delta < 1000) {
                         if (USE_FRAME_RENDER_TIME) {
@@ -803,6 +811,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.initialHeight = invertResolution ? width : height;
         this.videoFormat = format;
         this.refreshRate = redrawRate;
+
+        // Artemis Handheld: pacing telemetry against the panel's current refresh rate
+        float panelHz = 60f;
+        try {
+            android.view.Display d = activity.getWindowManager().getDefaultDisplay();
+            if (d != null && d.getRefreshRate() > 0) panelHz = d.getRefreshRate();
+        } catch (Throwable ignored) {}
+        this.pacingTelemetry = new PacingTelemetry(panelHz, this.targetFps);
 
         return initializeDecoder(false);
     }
@@ -1602,6 +1618,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         // May be called already, but we'll call it now to be safe
         prepareForStop();
 
+        if (pacingTelemetry != null) {
+            LimeLog.info("HHPACING " + pacingTelemetry.sessionSummary());
+        }
+
         // Wait for the Choreographer looper to shut down (if we have one)
         if (choreographerHandlerThread != null) {
             try {
@@ -1732,10 +1752,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     @Override
     public int submitDecodeUnit(byte[] decodeUnitData, int decodeUnitLength, int decodeUnitType,
                                 int frameNumber, int frameType, char frameHostProcessingLatency,
-                                long receiveTimeMs, long enqueueTimeMs) {
+                                long receiveTimeMs, long enqueueTimeMs, int hostPresentationTimeMs) {
         if (stopping) {
             // Don't bother if we're stopping
             return MoonBridge.DR_OK;
+        }
+
+        // Artemis Handheld: host cadence for the pacing telemetry (once per frame, on the picture data)
+        if (decodeUnitType == MoonBridge.BUFFER_TYPE_PICDATA && pacingTelemetry != null) {
+            pacingTelemetry.onHostFrame(hostPresentationTimeMs & 0xFFFFFFFFL);
         }
 
         if (lastFrameNumber == 0) {
@@ -1862,6 +1887,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 (float)lastTwo.totalHostProcessingLatency / 10 / lastTwo.framesWithHostProcessingLatency)).append('\n');
                     }
                     sb.append(context.getString(R.string.perf_overlay_dectime, decodeTimeMs));
+                }
+                // Artemis Handheld: pacing telemetry, in the full overlay and in logcat (tag HHPACING)
+                if (pacingTelemetry != null) {
+                    String pacing = pacingTelemetry.summaryAndReset();
+                    LimeLog.info("HHPACING mode=" + prefs.framePacing + " " + pacing.replace('\n', ' '));
+                    if (!prefs.enablePerfOverlayLite) {
+                        sb.append('\n').append(pacing);
+                    }
                 }
                 String fullLog = sb.toString();
                 if(prefs.enablePerfOverlay) {
