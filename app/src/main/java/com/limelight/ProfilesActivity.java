@@ -24,6 +24,8 @@ public class ProfilesActivity extends AppCompatActivity implements ProfilesManag
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profiles);
+        // Artemis Handheld: keep the + button above the gesture bar
+        com.limelight.ui.HandheldUi.padForSystemBars(((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0));
 
         // Setup RecyclerView
         recyclerView = findViewById(R.id.profilesRecyclerView);

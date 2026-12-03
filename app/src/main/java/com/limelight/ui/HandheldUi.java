@@ -28,7 +28,13 @@ public final class HandheldUi {
             }
             if (event.getAction() == KeyEvent.ACTION_UP
                     && grid.getSelectedItemPosition() != AdapterView.INVALID_POSITION) {
-                grid.showContextMenu();
+                // Open it for the selected tile: showContextMenuForChild builds the
+                // AdapterContextMenuInfo (position/id) that onCreateContextMenu reads; plain
+                // showContextMenu() passes none and the menus crashed on it.
+                View selected = grid.getSelectedView();
+                if (selected != null) {
+                    grid.showContextMenuForChild(selected);
+                }
             }
             // Consume both down and up so the key doesn't also move focus.
             return true;
@@ -62,6 +68,24 @@ public final class HandheldUi {
             });
             hints.requestApplyInsets();
         }
+    }
+
+    /**
+     * Pads a screen's root by the system bars, so bottom-anchored controls (such as a FAB) are not
+     * drawn under the gesture handle on edge-to-edge windows.
+     */
+    public static void padForSystemBars(final View root) {
+        if (root == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+            return;
+        }
+        final int l = root.getPaddingLeft(), t = root.getPaddingTop(), r = root.getPaddingRight(), b = root.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout());
+            v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + bars.bottom);
+            return insets;
+        });
+        root.requestApplyInsets();
     }
 
     /**
